@@ -7,5 +7,5 @@ window.APP_CONFIG = {
 
   // Supabase Auth ล็อกอินด้วยอีเมล ระบบนี้จึงแปลง "รหัสนักเรียน" เป็นอีเมลภายใน
   // เช่น 12345 -> 12345@library.example.com (ไม่มีการส่งอีเมลจริง)
-  EMAIL_DOMAIN: "library.example.com",
+  EMAIL_DOMAIN: "gmail.com",
 };

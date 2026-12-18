@@ -132,7 +132,11 @@ ${who === "student" ? '<p style="text-align:center;margin:1.2rem 0 0"><a href="#
           btn.disabled = true;
           const { error } = await sb.auth.signUp({ email: toEmail(username), password, options: { data: { name } } });
           if (error) {
-            flash(/already|registered|exists/i.test(error.message) ? "รหัสนักเรียนนี้ถูกใช้แล้ว" : `สมัครสมาชิกไม่สำเร็จ: ${error.message}`, "bad");
+            const m = error.message || "";
+            flash(/already|registered|exists/i.test(m) ? "รหัสนักเรียนนี้ถูกใช้แล้ว"
+              : /invalid/i.test(m) ? "Supabase ไม่ยอมรับโดเมนอีเมลภายใน — ผู้ดูแลระบบต้องแก้ EMAIL_DOMAIN ใน js/config.js ให้เป็นโดเมนที่มีอยู่จริง"
+              : /rate|too many|seconds/i.test(m) ? "ลองสมัครบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่"
+              : `สมัครสมาชิกไม่สำเร็จ: ${m}`, "bad");
             return route();
           }
           await sb.auth.signOut(); me = null; // signUp อาจล็อกอินให้อัตโนมัติ ให้กลับไปล็อกอินเองเหมือนเดิม

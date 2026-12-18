@@ -47,6 +47,13 @@ SQL Editor → วางเนื้อหา `supabase/schema.sql` ทั้ง
 รัน `supabase/seed-accounts.sql` ใน SQL Editor (รหัสล็อกอินดูที่ README.md)
 นักเรียนคนอื่นสมัครเองได้ที่หน้า "สมัครสมาชิกใหม่" (ได้สิทธิ์ `member` เสมอ)
 
+### 4.1) แก้ปัญหาล็อกอินไม่ได้ / "ลองสมัครบ่อยเกินไป"
+รัน `supabase/fix-auth.sql` ใน SQL Editor (รันซ้ำได้)
+- ซ่อมบัญชีที่ seed ไว้ด้วยไฟล์เก่า (คอลัมน์ token เป็น NULL ทำให้ล็อกอินไม่ได้ทั้งที่รหัสถูก)
+- ยืนยันบัญชีที่ค้างสถานะ "ยังไม่ยืนยันอีเมล"
+- สร้างฟังก์ชัน `register_student` ให้หน้าสมัครสมาชิกไม่ต้องผ่านการส่งอีเมล จึงไม่ติด rate limit
+และตรวจว่า Authentication → Sign In / Providers → Email **ปิด "Confirm email"** แล้ว
+
 ### 5) ใส่ค่าเชื่อมต่อ
 Project Settings → API → คัดลอก **Project URL** และ **anon public key** ไปใส่ใน `js/config.js`
 

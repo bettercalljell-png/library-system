@@ -24,6 +24,20 @@
   const toEmail = (u) => `${u.trim().toLowerCase()}@${CFG.EMAIL_DOMAIN}`;
   const validUser = (u) => /^[A-Za-z0-9._-]+$/.test(u);
 
+
+  // แปลงข้อผิดพลาดของ Supabase เป็นข้อความที่บอกสาเหตุจริง (เดิมแสดง "รหัสผิด" ทุกกรณี ทำให้หาต้นเหตุไม่เจอ)
+  function loginErrorText(err) {
+    const m = String((err && err.message) || "");
+    const st = err && err.status;
+    if (/not confirmed/i.test(m)) return "บัญชีนี้ยังไม่ได้ยืนยันอีเมล — ผู้ดูแลต้องปิด Confirm email ใน Supabase แล้วรันไฟล์ supabase/fix-auth.sql";
+    if (/rate|too many|seconds/i.test(m) || st === 429) return "ลองเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่";
+    if (/invalid api key|apikey|jwt/i.test(m)) return "ตั้งค่า SUPABASE_ANON_KEY ใน js/config.js ไม่ถูกต้อง";
+    if (/failed to fetch|network|load failed/i.test(m)) return "เชื่อมต่อ Supabase ไม่ได้ — ตรวจ SUPABASE_URL ใน js/config.js และอินเทอร์เน็ต";
+    if (/database error|querying schema/i.test(m) || (st && st >= 500)) return "ฐานข้อมูลผู้ใช้ผิดพลาด — ผู้ดูแลต้องรันไฟล์ supabase/fix-auth.sql ใน SQL Editor";
+    if (/profile|PGRST116|0 rows/i.test(m)) return "บัญชีนี้ไม่มีข้อมูลโปรไฟล์ — ผู้ดูแลต้องรันไฟล์ supabase/fix-auth.sql";
+    return "รหัสหรือรหัสผ่านไม่ถูกต้อง";
+  }
+
   function nav(hash) {
     if (location.hash === hash) route(); else location.hash = hash;
   }
@@ -91,7 +105,7 @@ ${who === "student" ? '<p style="text-align:center;margin:1.2rem 0 0"><a href="#
           try {
             if (!validUser(username)) throw new Error("bad");
             const { error } = await sb.auth.signInWithPassword({ email: toEmail(username), password });
-            if (error) throw new Error("bad");
+            if (error) { console.error("login error:", error); throw error; }
             await loadProfile();
             if ((me.role === "librarian") !== (who === "librarian")) {
               await sb.auth.signOut(); me = null;
@@ -100,7 +114,8 @@ ${who === "student" ? '<p style="text-align:center;margin:1.2rem 0 0"><a href="#
             }
             nav(me.role === "librarian" ? "#/staff" : "#/");
           } catch (err) {
-            flash("รหัสหรือรหัสผ่านไม่ถูกต้อง", "bad");
+            console.error(err);
+            flash(loginErrorText(err), "bad");
             route();
           }
         });
@@ -130,12 +145,22 @@ ${who === "student" ? '<p style="text-align:center;margin:1.2rem 0 0"><a href="#
             flash("รหัสนักเรียนใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข และ . _ -", "bad"); return route();
           }
           btn.disabled = true;
-          const { error } = await sb.auth.signUp({ email: toEmail(username), password, options: { data: { name } } });
+          // สมัครผ่านฟังก์ชันในฐานข้อมูล (register_student) → ไม่ส่งอีเมล จึงไม่ติด rate limit ของ Supabase Auth
+          // ถ้ายังไม่ได้รัน supabase/fix-auth.sql จะถอยกลับไปใช้ signUp แบบเดิม
+          let { error } = await sb.rpc("register_student", { p_email: toEmail(username), p_password: password, p_name: name });
+          if (error && (error.code === "PGRST202" || /could not find the function|schema cache/i.test(error.message || ""))) {
+            ({ error } = await sb.auth.signUp({ email: toEmail(username), password, options: { data: { name } } }));
+          }
           if (error) {
+            console.error("register error:", error);
             const m = error.message || "";
-            flash(/already|registered|exists/i.test(m) ? "รหัสนักเรียนนี้ถูกใช้แล้ว"
+            flash(/username_taken|already|registered|exists/i.test(m) ? "รหัสนักเรียนนี้ถูกใช้แล้ว"
+              : /invalid_username/i.test(m) ? "รหัสนักเรียนไม่ถูกต้อง"
+              : /weak_password/i.test(m) ? "รหัสผ่านต้องยาว 6–72 ตัวอักษร"
+              : /invalid_name/i.test(m) ? "กรอกชื่อ-นามสกุลให้ถูกต้อง"
+              : /rate|too many|seconds/i.test(m) || error.status === 429
+                ? "ลองสมัครบ่อยเกินไป กรุณารอสักครู่ — ผู้ดูแลควรรันไฟล์ supabase/fix-auth.sql เพื่อแก้ปัญหานี้ถาวร"
               : /invalid/i.test(m) ? "Supabase ไม่ยอมรับโดเมนอีเมลภายใน — ผู้ดูแลระบบต้องแก้ EMAIL_DOMAIN ใน js/config.js ให้เป็นโดเมนที่มีอยู่จริง"
-              : /rate|too many|seconds/i.test(m) ? "ลองสมัครบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่"
               : `สมัครสมาชิกไม่สำเร็จ: ${m}`, "bad");
             return route();
           }

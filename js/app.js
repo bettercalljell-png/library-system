@@ -73,7 +73,7 @@
     const tabs = (me && !bare)
       ? `<nav class="tabs" aria-label="เมนูหลัก"><a href="#/" class="${on === "search" ? "on" : ""}">ค้นหา</a>` +
         (me.role === "librarian"
-          ? `<a href="#/staff" class="${on === "staff" ? "on" : ""}">บันทึกยืม-คืน</a>`
+          ? `<a href="#/staff" class="${on === "staff" ? "on" : ""}">บันทึกยืม-คืน</a><a href="#/summary" class="${on === "summary" ? "on" : ""}">สรุปยอด</a>`
           : `<a href="#/my" class="${on === "loans" ? "on" : ""}">ที่ยืมอยู่</a>`) + "</nav>"
       : "";
     document.title = title || "ห้องสมุดโรงเรียน";
@@ -307,8 +307,93 @@ ${form}
     };
   }
 
+  // ───────────── หน้า: สรุปยอด (บรรณารักษ์) ─────────────
+  // Supabase ส่งกลับสูงสุด 1000 แถวต่อครั้ง จึงดึงทีละช่วงจนครบ เพื่อไม่ให้ยอดขาด
+  async function fetchAll(make) {
+    const all = [], size = 1000;
+    for (let from = 0; ; from += size) {
+      const { data, error } = await make().range(from, from + size - 1);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < size) return all;
+    }
+  }
+
+  async function pageSummary() {
+    const [books, loans, members] = await Promise.all([
+      fetchAll(() => sb.from("books").select("id,title,category,available").order("id")),
+      fetchAll(() => sb.from("loans").select("id,book_id,borrow_date,due_date,return_date,books(title),profiles(name)").order("id")),
+      sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "member"),
+    ]);
+    if (members.error) throw members.error;
+
+    const td = today();
+    const active = loans.filter((l) => !l.return_date);
+    const late = active.filter((l) => l.due_date < td).sort((a, b) => a.due_date.localeCompare(b.due_date));
+    const shelf = books.filter((b) => b.available).length;
+    const out = books.length - shelf;
+    const lateN = Math.min(late.length, out);
+    const pct = (n, of) => (of ? (n / of) * 100 : 0);
+    const empty = (t) => `<p class="mut sm" style="margin:0">${t}</p>`;
+
+    // สัดส่วนสถานะหนังสือทั้งหมด
+    const parts = [["shelf", "อยู่บนชั้น", shelf], ["lent", "กำลังยืม", out - lateN], ["late", "เกินกำหนด", lateN]];
+    const total = `<section class="total"><p>หนังสือทั้งหมด</p><p class="num">${books.length.toLocaleString("th-TH")} <span>เล่ม</span></p>
+<div class="meter" aria-hidden="true">${parts.map(([c, , n]) => `<i class="${c}" style="width:${pct(n, books.length)}%"></i>`).join("")}</div>
+<ul class="legend">${parts.map(([c, label, n]) => `<li><i class="${c}"></i>${label}<b>${n}</b></li>`).join("")}</ul></section>`;
+
+    const month = td.slice(0, 7);
+    const stats = [
+      ["ยืมวันนี้", loans.filter((l) => l.borrow_date === td).length],
+      ["คืนวันนี้", loans.filter((l) => l.return_date === td).length],
+      ["ยืมเดือนนี้", loans.filter((l) => l.borrow_date.startsWith(month)).length],
+      ["สมาชิก", members.count ?? 0],
+    ];
+    const statHtml = `<dl class="stats">${stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString("th-TH")}</dd></div>`).join("")}</dl>`;
+
+    // ยืม-คืนย้อนหลัง 7 วัน
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(Date.parse(td) - (6 - i) * 86400000).toISOString().slice(0, 10);
+      return { d, b: loans.filter((l) => l.borrow_date === d).length, r: loans.filter((l) => l.return_date === d).length };
+    });
+    const peak = Math.max(1, ...days.flatMap((x) => [x.b, x.r]));
+    const week = `<div class="card"><h2>ยืม-คืน 7 วันล่าสุด</h2><div class="week">${days.map((x) =>
+      `<div role="img" aria-label="${thai(x.d)} ยืม ${x.b} คืน ${x.r}"><div class="cols">${[["b", x.b], ["rt", x.r]].map(([c, n]) =>
+        `<i class="${c}" style="height:${pct(n, peak)}%"><em>${n || ""}</em></i>`).join("")}</div><span>${Number(x.d.slice(8))}</span></div>`).join("")}</div>
+<p class="key sm mut"><i class="b"></i>ยืม <i class="rt"></i>คืน</p></div>`;
+
+    // หนังสือที่ถูกยืมบ่อย
+    const count = new Map();
+    for (const l of loans) {
+      const c = count.get(l.book_id) || { title: l.books.title, n: 0 };
+      c.n++; count.set(l.book_id, c);
+    }
+    const top = [...count.values()].sort((a, b) => b.n - a.n).slice(0, 5);
+    const topHtml = top.map((t) => `<li><div class="row"><span>${esc(t.title)}</span><b>${t.n} ครั้ง</b></div>
+<div class="track"><i style="width:${pct(t.n, top[0].n)}%"></i></div></li>`).join("");
+
+    // แยกตามหมวด
+    const cats = new Map();
+    for (const b of books) {
+      const k = b.category || "ไม่ระบุหมวด";
+      const c = cats.get(k) || { all: 0, out: 0 };
+      c.all++; if (!b.available) c.out++; cats.set(k, c);
+    }
+    const catHtml = [...cats].sort((a, b) => b[1].all - a[1].all).map(([k, c]) =>
+      `<tr><th scope="row">${esc(k)}</th><td>${c.all}</td><td>${c.out}</td></tr>`).join("");
+
+    const lateHtml = late.map((l) => `<div class="row late-row"><div>${esc(l.books.title)}<div class="mut sm">${esc(l.profiles.name)}</div></div>
+<span class="chip r">เกิน ${-daysLeft(l.due_date)} วัน</span></div>`).join("");
+
+    return { html: layout({ title: "สรุปยอด", sub: `ข้อมูล ณ ${thai(td)}`, nav: "summary", body: `${total}${statHtml}
+<div class="card"><h2>เกินกำหนดคืน (${late.length})</h2>${lateHtml || empty("ไม่มีหนังสือเกินกำหนด")}</div>
+${week}
+<div class="card"><h2>ยืมบ่อยที่สุด</h2>${top.length ? `<ol class="top">${topHtml}</ol>` : empty("ยังไม่มีประวัติการยืม")}</div>
+<div class="card"><h2>แยกตามหมวด</h2>${cats.size ? `<table class="cat"><thead><tr><th scope="col">หมวด</th><th scope="col">ทั้งหมด</th><th scope="col">ถูกยืม</th></tr></thead><tbody>${catHtml}</tbody></table>` : empty("ยังไม่มีหนังสือในระบบ")}</div>` }) };
+  }
+
   // ───────────── Router ─────────────
-  const PAGES = { "/": pageIndex, "/my": pageMy, "/staff": pageStaff, "/login": pageLogin, "/register": pageRegister };
+  const PAGES = { "/": pageIndex, "/my": pageMy, "/staff": pageStaff, "/summary": pageSummary, "/login": pageLogin, "/register": pageRegister };
 
   async function route() {
     const mine = ++token;
@@ -322,7 +407,7 @@ ${form}
       const open = path === "/login" || path === "/register";
       if (!me && !open) return nav("#/login");
       if (me && open) return nav(me.role === "librarian" ? "#/staff" : "#/");
-      if (path === "/staff" && me.role !== "librarian") {
+      if ((path === "/staff" || path === "/summary") && me.role !== "librarian") {
         flash("เมนูนี้สำหรับบรรณารักษ์เท่านั้น", "bad");
         return nav("#/");
       }

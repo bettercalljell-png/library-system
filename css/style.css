@@ -27,3 +27,21 @@ nav.tabs a.on{color:var(--pri);font-weight:700}nav.tabs a.on:before{content:"";p
 summary{cursor:pointer;font-weight:700}details form{margin-top:.5rem}
 .btn[disabled]{opacity:.6;cursor:wait}
 .out{cursor:pointer}
+/* หน้าสรุปยอด */
+.total{background:#134E4A;color:#fff;border-radius:18px;padding:1.2rem;margin-bottom:.8rem}.total p{margin:0}
+.total .num{font-size:3.2rem;font-weight:700;line-height:1.25}.total .num span{font-size:1rem;font-weight:400}
+.meter{display:flex;gap:2px;height:18px;margin:.6rem 0 .8rem;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.15)}
+.legend{list-style:none;margin:0;padding:0}.legend li{display:flex;align-items:center;gap:.6rem}.legend b{margin-left:auto}
+.legend i,.key i{display:inline-block;width:.8rem;height:.8rem;border-radius:3px}
+.shelf{background:#5EEAD4}.lent{background:#FCD34D}.late{background:#FCA5A5}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin:0 0 .8rem;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.stats div{background:#fff;padding:.8rem 1.1rem}.stats dt{color:var(--mut);font-size:.9rem}.stats dd{margin:0;font-size:1.7rem;font-weight:700;color:var(--pri)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;text-align:center}
+.cols{display:flex;justify-content:center;align-items:flex-end;gap:2px;height:120px;padding-top:1.3rem;border-bottom:1px solid var(--line)}
+.cols i{position:relative;width:40%;max-width:18px;border-radius:3px 3px 0 0}.cols em{position:absolute;bottom:100%;left:0;right:0;font-style:normal;font-size:.75rem}
+.week span{font-size:.85rem;color:var(--mut)}.b{background:var(--pri)}.rt{background:#F59E0B}.key{margin:.6rem 0 0}.key i{margin:0 .3rem 0 .6rem}
+.top{margin:0;padding-left:1.3rem}.top li{margin-top:.6rem}.top b{white-space:nowrap}
+.track{height:6px;border-radius:99px;background:var(--line)}.track i{display:block;height:100%;border-radius:99px;background:var(--pri)}
+.cat{width:100%;border-collapse:collapse}.cat th,.cat td{padding:.45rem 0;border-top:1px solid var(--line);text-align:right;font-weight:400}
+.cat th:first-child{text-align:left}.cat thead th{border:0;color:var(--mut);font-size:.9rem}
+.late-row{padding:.6rem 0;border-top:1px solid var(--line)}.late-row:first-of-type{border-top:0}
